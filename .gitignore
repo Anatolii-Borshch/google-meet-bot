@@ -4,3 +4,10 @@ node_modules
 *.mp3
 auth.json
 meetings/
+CLAUDE.md
+plans/
+.claude/
+CLAUDE.md
+logs/
+*.log
+conversations/
