@@ -1,4 +1,5 @@
-const { Role, isValidClientId, lastTurns } = require('../../domain/conversation');
+const { Role, lastTurns } = require('../../domain/conversation');
+const { isValidUserId } = require('../../domain/user');
 const { AppError, ErrorCode } = require('../errors');
 const { buildSystemPrompt } = require('../prompts/assistant-prompt');
 
@@ -16,15 +17,15 @@ class AskQuestion {
     this.maxQuestionChars = maxQuestionChars;
   }
 
-  async execute({ clientId, sessionId = null, question }) {
+  async execute({ userId, sessionId = null, question }) {
     const text = String(question || '').trim();
-    if (!isValidClientId(clientId)) throw new AppError(ErrorCode.INVALID_INPUT, 'missing client id');
+    if (!isValidUserId(userId)) throw new AppError(ErrorCode.UNAUTHENTICATED, 'sign in required');
     if (!text) throw new AppError(ErrorCode.INVALID_INPUT, 'question is empty');
     if (text.length > this.maxQuestionChars) throw new AppError(ErrorCode.INVALID_INPUT, `question is longer than ${this.maxQuestionChars} characters`);
     const session = sessionId ? this.registry.get(sessionId) : null;
     if (sessionId && !session) throw new AppError(ErrorCode.NOT_FOUND, 'no such meeting');
 
-    const key = { scope: session ? session.id : null, clientId };
+    const key = { scope: session ? session.id : null, userId };
     const history = lastTurns(await this.conversations.history(key), this.historyTurns);
     const context = session ? this.contextBuilder.build(session.meeting, { live: session.active }) : null;
     const system = buildSystemPrompt({ context, now: this.clock.now(), languages: this.languages });
@@ -35,7 +36,7 @@ class AskQuestion {
   async *answer({ key, system, messages, text }) {
     const askedAt = this.clock.now();
     const where = key.scope ? `meeting ${key.scope}` : 'general';
-    this.logger.info(`question from ${key.clientId.slice(0, 8)} (${where}, ${text.length} chars, ${messages.length - 1} history messages)`);
+    this.logger.info(`question from ${key.userId.slice(-6)} (${where}, ${text.length} chars, ${messages.length - 1} history messages)`);
     let answer = '';
     let sources = [];
     let answeredAt;
@@ -54,10 +55,10 @@ class AskQuestion {
         { role: Role.ASSISTANT, text: answer, at: answeredAt.toISOString(), sources },
       ]);
     } catch (err) {
-      this.logger.error(`answer failed for ${key.clientId.slice(0, 8)} (${where}): ${err.message}`);
+      this.logger.error(`answer failed for ${key.userId.slice(-6)} (${where}): ${err.message}`);
       throw err;
     }
-    this.logger.info(`answered ${key.clientId.slice(0, 8)} (${where}) in ${answeredAt - askedAt}ms: ${answer.length} chars, ${sources.length} web sources`);
+    this.logger.info(`answered ${key.userId.slice(-6)} (${where}) in ${answeredAt - askedAt}ms: ${answer.length} chars, ${sources.length} web sources`);
     yield { type: 'done' };
   }
 }

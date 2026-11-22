@@ -1,14 +1,9 @@
-// Runs inside the Meet page and pushes 48 kHz mono s16le chunks (base64) to Node.
-// Meet decodes remote audio itself and plays it through its own AudioContexts (no <audio>
-// elements, WebRTC's decoder stays idle), so - like Attendee's Zoom bot - every connection to
-// a speaker destination is rerouted through a tee that also feeds a capture stream.
-// Playing <audio>/<video> elements are tapped too, in case Meet goes back to them.
 function pageCapture({ limiter = true } = {}) {
   const BLOCK = 4096;
-  const taps = []; // streams of everything Meet's AudioContexts play to the speakers
-  const sources = new Map(); // stream id -> source node in our mixing context
-  const pcs = new Set(); // only used for the network-level diagnostic
-  const pageContexts = []; // only used for diagnostics
+  const taps = [];
+  const sources = new Map();
+  const pcs = new Set();
+  const pageContexts = [];
   let ctx, mix;
   let peak = 0;
   let netPeak = 0;
@@ -37,15 +32,14 @@ function pageCapture({ limiter = true } = {}) {
     if (!c.__meetRecorderTee) {
       const tee = c.createGain();
       const tap = c.createMediaStreamDestination();
-      origConnect.call(tee, c.destination); // keep normal playback
-      origConnect.call(tee, tap); // capture
+      origConnect.call(tee, c.destination);
+      origConnect.call(tee, tap);
       c.__meetRecorderTee = tee;
       taps.push(tap.stream);
       if (mix) attach(tap.stream, 'page AudioContext');
     }
     return origConnect.call(this, c.__meetRecorderTee, ...rest);
   };
-  // keep Meet's own disconnect(destination) calls valid now that nodes are wired to the tee
   AudioNode.prototype.disconnect = function (...args) {
     if (args[0] instanceof AudioDestinationNode && this.context.__meetRecorderTee) args[0] = this.context.__meetRecorderTee;
     return origDisconnect.apply(this, args);
@@ -71,8 +65,6 @@ function pageCapture({ limiter = true } = {}) {
     });
   }
 
-  // AudioWorklet runs on the audio thread; ScriptProcessor drops/duplicates buffers when Meet's main thread is busy.
-  // With no input connected it emits silence, so the recording timeline stays continuous.
   const WORKLET = `registerProcessor('meet-recorder', class extends AudioWorkletProcessor {
     constructor() { super(); this.buf = new Float32Array(${BLOCK}); this.n = 0; }
     process(inputs) {
@@ -98,7 +90,6 @@ function pageCapture({ limiter = true } = {}) {
     window.__meetRecorderPush(btoa(bin));
   }
 
-  // Loudest inbound RTP audio as WebRTC reports it (stays 0 when Meet decodes audio itself)
   async function sampleNetwork() {
     for (const pc of pcs) {
       if (pc.connectionState === 'closed') { pcs.delete(pc); continue; }
@@ -130,12 +121,10 @@ function pageCapture({ limiter = true } = {}) {
     };
   };
 
-  // Active speaker + present names from participant tiles (selectors as used by Vexa; Meet's
-  // speaking classes are obfuscated and may change). The bot's own tile is excluded.
   const SPEAKING_CLASSES = ['Oaajhc', 'HX2H7', 'wEsLMd', 'OgVli'];
   const JUNK_NAME = /^Google Participant \(|spaces\/|devices\//;
   function readTiles() {
-    const tiles = new Map(); // participant id -> { name, speaking, self }
+    const tiles = new Map();
     document.querySelectorAll('[data-participant-id]').forEach((el) => {
       const id = el.getAttribute('data-participant-id');
       const name = (el.querySelector('span.notranslate')?.textContent || '').trim();
@@ -176,7 +165,7 @@ function pageCapture({ limiter = true } = {}) {
       input = compressor;
     }
     const sink = ctx.createGain();
-    sink.gain.value = 0; // capture node must reach destination to be pulled, but stay silent
+    sink.gain.value = 0;
     origConnect.call(sink, ctx.destination);
     try {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
@@ -187,7 +176,7 @@ function pageCapture({ limiter = true } = {}) {
       node.connect(sink);
       window.__meetRecorderLog('capture: AudioWorklet');
     } catch (err) {
-      const proc = ctx.createScriptProcessor(BLOCK, 1, 1); // 1 input channel => downmix to mono
+      const proc = ctx.createScriptProcessor(BLOCK, 1, 1);
       proc.onaudioprocess = (e) => emit(e.inputBuffer.getChannelData(0));
       input.connect(proc);
       proc.connect(sink);

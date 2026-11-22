@@ -2,9 +2,11 @@ const { AppError, ErrorCode } = require('../../application/errors');
 
 const STATUS_BY_CODE = {
   [ErrorCode.INVALID_INPUT]: 400,
-  [ErrorCode.NOT_FOUND]: 404,
+  [ErrorCode.UNAUTHENTICATED]: 401,
   [ErrorCode.FORBIDDEN]: 403,
+  [ErrorCode.NOT_FOUND]: 404,
   [ErrorCode.BUSY]: 409,
+  [ErrorCode.UNAVAILABLE]: 503,
 };
 
 function sendJson(res, status, body) {

@@ -13,14 +13,6 @@ class MeetingRepository {
     throw notImplemented('MeetingRepository', 'save');
   }
 
-  async get() {
-    throw notImplemented('MeetingRepository', 'get');
-  }
-
-  async list() {
-    throw notImplemented('MeetingRepository', 'list');
-  }
-
   recordingPath() {
     throw notImplemented('MeetingRepository', 'recordingPath');
   }

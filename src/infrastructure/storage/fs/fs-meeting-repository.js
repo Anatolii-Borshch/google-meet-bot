@@ -33,20 +33,6 @@ class FsMeetingRepository extends MeetingRepository {
     fs.writeFileSync(path.join(dir, 'meeting.json'), JSON.stringify(meeting.toJSON(), null, 2));
     fs.writeFileSync(path.join(dir, 'meeting.md'), renderMeetingMarkdown(meeting));
   }
-
-  async get(id) {
-    if (!SAFE_ID.test(id)) return null;
-    const file = path.join(this.locate(id), 'meeting.json');
-    if (!fs.existsSync(file)) return null;
-    return { id, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
-  }
-
-  async list() {
-    if (!fs.existsSync(this.rootDir)) return [];
-    const ids = fs.readdirSync(this.rootDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-    const meetings = await Promise.all(ids.map((id) => this.get(id)));
-    return meetings.filter(Boolean);
-  }
 }
 
 module.exports = { FsMeetingRepository };

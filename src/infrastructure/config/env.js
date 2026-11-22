@@ -7,7 +7,16 @@ function loadConfig(env = process.env) {
   return {
     http: {
       port: Number(env.PORT) || 3000,
-      apiToken: env.API_TOKEN || '',
+    },
+    auth: {
+      googleClientId: env.GOOGLE_OAUTH_CLIENT_ID || null,
+      googleClientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET || null,
+      sessionSecret: env.SESSION_SECRET || null,
+      sessionTtlHours: Number(env.SESSION_TTL_HOURS) || 12,
+      allowedEmails: list(env.ALLOWED_EMAILS),
+      allowedDomains: list(env.ALLOWED_EMAIL_DOMAINS),
+      organizerCheck: env.ORGANIZER_CHECK || 'meet-api',
+      usersFile: env.USERS_FILE || 'data/users.json',
     },
     meetAddon: {
       cloudProjectNumber: env.CLOUD_PROJECT_NUMBER || null,

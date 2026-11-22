@@ -3,11 +3,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const CAPTURE_RATE = 48000; // page always sends 48 kHz mono s16le to Node
+const CAPTURE_RATE = 48000;
 const DEFAULT_PROFILE_DIR = './chrome-profile';
-const DEFAULT_CHANNEL = 'chrome'; // installed Google Chrome; set undefined for Playwright's Chromium
+const DEFAULT_CHANNEL = 'chrome';
 
-// Chrome's fake mic plays a beep; feed it silence instead so nothing leaks into the call.
 function silentWav() {
   const file = path.join(os.tmpdir(), 'meet-bot-silence.wav');
   if (fs.existsSync(file)) return file;
@@ -27,7 +26,7 @@ function launchBrowser({ profileDir = DEFAULT_PROFILE_DIR, headless = false, cha
     headless,
     channel,
     viewport: null,
-    handleSIGINT: false, // let the caller leave the meeting gracefully on Ctrl+C
+    handleSIGINT: false,
     ignoreDefaultArgs: ['--enable-automation', '--mute-audio'],
     args: [
       '--disable-blink-features=AutomationControlled',

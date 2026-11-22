@@ -11,7 +11,7 @@ class StartAssistant {
     this.logger = logger;
   }
 
-  execute({ url, clientId = null }) {
+  execute({ url, userId = null }) {
     const code = meetingCode(url);
     if (!code) throw new AppError(ErrorCode.INVALID_INPUT, 'not a Google Meet URL');
     const existing = this.registry.findActiveByCode(code);
@@ -30,7 +30,7 @@ class StartAssistant {
       meetings: this.meetings,
       clock: this.clock,
       logger,
-      addedBy: clientId,
+      addedBy: userId,
     });
     this.registry.add(session);
     const started = session.start();

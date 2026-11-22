@@ -1,8 +1,10 @@
 const ErrorCode = Object.freeze({
   INVALID_INPUT: 'invalid_input',
-  NOT_FOUND: 'not_found',
+  UNAUTHENTICATED: 'unauthenticated',
   FORBIDDEN: 'forbidden',
+  NOT_FOUND: 'not_found',
   BUSY: 'busy',
+  UNAVAILABLE: 'unavailable',
 });
 
 class AppError extends Error {

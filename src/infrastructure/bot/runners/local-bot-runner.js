@@ -9,7 +9,6 @@ class LocalBotRunner extends BotRunner {
     this.sttLog = logger.child('stt');
     this.botOptions = botOptions;
     this.bot = null;
-    this.audio = null;
     this.stopReason = null;
   }
 
@@ -17,15 +16,7 @@ class LocalBotRunner extends BotRunner {
     if (this.stopReason) return;
     const { botLog, sttLog } = this;
     const stt = this.transcriber;
-    const bot = (this.bot = new MeetBot({
-      ...this.botOptions,
-      url,
-      mp3Path: recordingPath,
-      log: (...a) => botLog.info(...a),
-      debug: (...a) => botLog.debug(...a),
-    }));
-    this.audio = bot.audio;
-    this.audio?.resume();
+    const bot = (this.bot = new MeetBot({ ...this.botOptions, url, mp3Path: recordingPath, logger: botLog }));
 
     bot.on('waiting', () => this.emit('waiting'));
     bot.on('joined', () => {
@@ -36,13 +27,10 @@ class LocalBotRunner extends BotRunner {
     bot.on('speakers', (s) => this.emit('speakers', s));
     bot.on('ended', async (reason) => {
       await stt.stop().catch((err) => sttLog.warn(`stop failed: ${err.message}`));
-      sttLog.info('disconnected');
       this.emit('ended', reason);
     });
     stt.on('text', (t) => this.emit('text', t));
     stt.on('interim', (t) => this.emit('interim', t.text));
-    stt.on('log', (m) => sttLog.info(m));
-    stt.on('error', (err) => sttLog.error(err.message));
 
     await bot.start();
   }

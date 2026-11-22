@@ -1,13 +1,22 @@
-const { launchBrowser, DEFAULT_PROFILE_DIR } = require('./browser');
+const { BotAccount } = require('../../../application/ports/bot-account');
+const { launchBrowser } = require('./browser');
 
-async function signInBotAccount({ profileDir = DEFAULT_PROFILE_DIR, authFile = 'auth.json', waitForUser }) {
-  const context = await launchBrowser({ profileDir });
-  const page = context.pages()[0] || (await context.newPage());
-  await page.goto('https://accounts.google.com/');
-  await waitForUser();
-  await context.storageState({ path: authFile });
-  await context.close();
-  return { profileDir, authFile };
+class PlaywrightBotAccount extends BotAccount {
+  constructor({ profileDir, authFile }) {
+    super();
+    this.profileDir = profileDir;
+    this.authFile = authFile;
+  }
+
+  async signIn({ profileDir = this.profileDir, waitForUser }) {
+    const context = await launchBrowser({ profileDir });
+    const page = context.pages()[0] || (await context.newPage());
+    await page.goto('https://accounts.google.com/');
+    await waitForUser();
+    await context.storageState({ path: this.authFile });
+    await context.close();
+    return { profileDir, authFile: this.authFile };
+  }
 }
 
-module.exports = { signInBotAccount };
+module.exports = { PlaywrightBotAccount };

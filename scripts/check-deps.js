@@ -4,7 +4,10 @@ const { builtinModules } = require('module');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
+const BIN = path.join(ROOT, 'bin');
 const ENV_READERS = [path.join(SRC, 'infrastructure', 'config')];
+const CONSOLE_USERS = [path.join(SRC, 'infrastructure', 'logging'), path.join(SRC, 'interfaces', 'cli')];
+const BIN_LAYERS = ['composition', 'interfaces'];
 const REQUIRE = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 const LAYERS = {
@@ -44,6 +47,21 @@ function checkRequires(file, source, violations) {
   }
 }
 
+function checkBin(file, source, violations) {
+  const where = path.relative(ROOT, file);
+  for (const [, spec] of source.matchAll(REQUIRE)) {
+    const target = spec.startsWith('.') ? path.resolve(path.dirname(file), spec) : null;
+    if (!target || !target.startsWith(SRC + path.sep) || !BIN_LAYERS.includes(layerOf(target))) {
+      violations.push(`${where}: entry points may only require src/composition or src/interfaces ("${spec}")`);
+    }
+  }
+}
+
+function checkConsole(file, source, violations) {
+  if (CONSOLE_USERS.some((dir) => file.startsWith(dir + path.sep))) return;
+  if (/\bconsole\.(log|info|warn|error|debug)\(/.test(source)) violations.push(`${path.relative(ROOT, file)}: uses console instead of the Logger port`);
+}
+
 function checkEnv(file, source, violations) {
   if (ENV_READERS.some((dir) => file.startsWith(dir + path.sep))) return;
   if (/process\.env/.test(source)) violations.push(`${path.relative(ROOT, file)}: reads process.env outside infrastructure/config`);
@@ -54,8 +72,13 @@ for (const file of walk(SRC)) {
   const source = fs.readFileSync(file, 'utf8');
   checkRequires(file, source, violations);
   checkEnv(file, source, violations);
+  checkConsole(file, source, violations);
 }
-for (const file of walk(path.join(ROOT, 'bin'))) checkEnv(file, fs.readFileSync(file, 'utf8'), violations);
+for (const file of walk(BIN)) {
+  const source = fs.readFileSync(file, 'utf8');
+  checkEnv(file, source, violations);
+  checkBin(file, source, violations);
+}
 
 if (violations.length) {
   console.error(violations.join('\n'));

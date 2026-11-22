@@ -11,10 +11,10 @@ class FsConversationRepository extends ConversationRepository {
     this.rootDir = rootDir;
   }
 
-  file({ scope, clientId }) {
+  file({ scope, userId }) {
     const dir = scope || GENERAL;
-    if (!SAFE_ID.test(dir) || !SAFE_ID.test(clientId)) throw new Error('invalid conversation key');
-    return path.join(this.rootDir, dir, `${clientId}.jsonl`);
+    if (!SAFE_ID.test(dir) || !SAFE_ID.test(userId)) throw new Error('invalid conversation key');
+    return path.join(this.rootDir, dir, `${userId}.jsonl`);
   }
 
   async history(key) {

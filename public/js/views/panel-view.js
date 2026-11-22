@@ -20,20 +20,36 @@ export function createPanelView(doc) {
     if (!$('transcriptTab').hidden) el.scrollIntoView({ block: 'end' });
   }
 
-  function render({ meetUrl, session, speaking }) {
+  function render({ meetUrl, session, speaking, user }) {
     const s = session?.status;
     const active = s && s !== 'ended';
+    const code = meetUrl && codeOf(meetUrl);
+    const isOrganizer = Boolean(code && user?.org?.includes(code));
     $('add').hidden = active;
     $('stop').hidden = !active || !session.canStop;
     $('owner').hidden = !active || session.canStop;
+    $('organizerRow').hidden = !code || isOrganizer;
     $('status').hidden = !s;
     $('status').className = `status ${s || ''}`;
     $('statusText').textContent = (STATUS_TEXT[s] || '') + (s === 'ended' && session.endReason ? ` (${session.endReason})` : '');
-    $('meeting').textContent = meetUrl ? `Meeting: ${codeOf(meetUrl)}` : '';
+    $('meeting').textContent = code ? `Meeting: ${code}${isOrganizer ? ' · you are the organizer' : ''}` : '';
     const people = session?.participants || [];
     $('people').textContent = people.length
       ? 'Participants: ' + people.map((p) => (speaking.has(p) ? `🔊 ${p}` : p)).join(', ')
       : '';
+  }
+
+  function showSignedIn(user) {
+    $('signin').hidden = true;
+    $('app').hidden = false;
+    $('userName').textContent = user.name ? `${user.name} (${user.email})` : user.email;
+    $('avatar').hidden = !user.picture;
+    if (user.picture) $('avatar').src = user.picture;
+  }
+
+  function showSignedOut() {
+    $('app').hidden = true;
+    $('signin').hidden = false;
   }
 
   function showTab(name) {
@@ -62,18 +78,20 @@ export function createPanelView(doc) {
     renderUtterance,
     showTab,
     scrollToTime,
+    showSignedIn,
+    showSignedOut,
+    signInContainer: () => $('signinButton'),
     showError: (msg) => ($('error').textContent = msg || ''),
+    setOrganizerStatus: (text) => ($('organizerStatus').textContent = text || ''),
     showManualInput: () => ($('manual').hidden = false),
-    showTokenInput: () => ($('tokenRow').hidden = false),
-    hideTokenInput: () => ($('tokenRow').hidden = true),
     clearTranscript: () => ($('transcript').textContent = ''),
     setInterim: (text) => ($('interim').textContent = text),
     setBusy: (button, busy) => ($(button).disabled = busy),
     manualUrl: () => $('url').value.trim(),
-    tokenValue: () => $('token').value,
     onAdd: (fn) => ($('add').onclick = fn),
     onStop: (fn) => ($('stop').onclick = fn),
-    onTokenChange: (fn) => ($('token').onchange = fn),
+    onVerifyOrganizer: (fn) => ($('verifyOrganizer').onclick = fn),
+    onSignOut: (fn) => ($('signOut').onclick = fn),
     onTab: (fn) => {
       $('transcriptTabButton').onclick = () => fn('transcript');
       $('askTabButton').onclick = () => fn('ask');

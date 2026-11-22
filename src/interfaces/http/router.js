@@ -3,8 +3,8 @@ class Router {
     this.routes = [];
   }
 
-  add(method, pattern, handler, { isPublic = false } = {}) {
-    this.routes.push({ method, pattern, handler, isPublic });
+  add(method, pattern, handler, { isPublic = false, acceptsStreamToken = false } = {}) {
+    this.routes.push({ method, pattern, handler, isPublic, acceptsStreamToken });
     return this;
   }
 
@@ -14,7 +14,7 @@ class Router {
       const m = pathname.match(route.pattern);
       if (!m) continue;
       pathMatched = true;
-      if (route.method === method) return { handler: route.handler, params: m.groups || {}, isPublic: route.isPublic };
+      if (route.method === method) return { route, params: m.groups || {} };
     }
     return pathMatched ? { notAllowed: true } : null;
   }

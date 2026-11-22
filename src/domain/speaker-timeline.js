@@ -10,7 +10,6 @@ class SpeakerTimeline {
     if (!last || last.speaking.join('|') !== speaking.join('|')) this.entries.push({ at, speaking });
   }
 
-  // Name that was speaking longest within [start, end]; ties go to whoever started later
   speakerFor(start, end) {
     const totals = new Map();
     const lastStart = new Map();

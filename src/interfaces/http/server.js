@@ -15,7 +15,7 @@ function logApiRequest(logger, req, res, pathname, startedAt) {
   else logger.info(line);
 }
 
-function createHttpServer({ router, serveStatic, guardApi, logger }) {
+function createHttpServer({ router, serveStatic, authenticateRequest, logger }) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
@@ -25,10 +25,10 @@ function createHttpServer({ router, serveStatic, guardApi, logger }) {
       if (!pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'not found' });
       res.on('finish', () => logApiRequest(logger, req, res, pathname, startedAt));
       const match = router.match(req.method, pathname);
-      if (!match?.isPublic && !guardApi(req, url)) return sendJson(res, 401, { error: 'unauthorized' });
       if (!match) return sendJson(res, 404, { error: 'not found' });
       if (match.notAllowed) return sendJson(res, 405, { error: 'method not allowed' });
-      await match.handler(req, res, match.params, url);
+      const auth = match.route.isPublic ? { claims: null, requester: null } : authenticateRequest(req, url, match.route);
+      await match.route.handler(req, res, { params: match.params, url, ...auth });
     } catch (err) {
       if (!(err instanceof AppError)) logger.error(`${req.method} ${pathname} failed:`, err);
       if (res.headersSent) return res.end();

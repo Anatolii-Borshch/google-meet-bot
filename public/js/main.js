@@ -1,18 +1,22 @@
 import { createApiClient } from './api-client.js';
+import { createGoogleAuth } from './google-auth.js';
 import { detectMeetingUrl } from './meet-sdk.js';
 import { openSessionStream } from './session-stream.js';
+import { tokenClaims } from './session-token.js';
 import { createPanelView } from './views/panel-view.js';
 import { createAskView } from './views/ask-view.js';
 import { codeOf } from './meeting-code.js';
 
+const DISCOVERY_MS = 5000;
 const view = createPanelView(document);
 const askView = createAskView(document, { onCite: (seconds) => view.scrollToTime(seconds) });
-const api = createApiClient({ onUnauthorized: () => view.showTokenInput() });
-const DISCOVERY_MS = 5000;
-const state = { meetUrl: null, session: null, speaking: new Set(), conversationScope: undefined, asking: false };
+const api = createApiClient({ onUnauthorized: () => signOut() });
+const state = { config: {}, meetUrl: null, user: null, session: null, speaking: new Set(), conversationScope: undefined, asking: false };
+let googleAuth = null;
 let stream = null;
 let discovery = null;
 
+const render = () => view.render(state);
 const findActive = (bots, code) => bots.find((b) => b.status !== 'ended' && (!code || codeOf(b.url) === code));
 
 function stopDiscovery() {
@@ -21,7 +25,7 @@ function stopDiscovery() {
 }
 
 function startDiscovery() {
-  if (discovery || !state.meetUrl) return;
+  if (discovery || !state.meetUrl || !state.user) return;
   discovery = setInterval(async () => {
     const bots = await api.listBots().catch(() => null);
     if (!bots) return stopDiscovery();
@@ -29,8 +33,6 @@ function startDiscovery() {
     if (current && current.id !== state.session?.id) subscribe(current);
   }, DISCOVERY_MS);
 }
-
-const render = () => view.render(state);
 
 async function loadConversation() {
   const scope = state.session?.id || null;
@@ -55,7 +57,7 @@ function subscribe(session) {
   state.session = session;
   stream?.close();
   view.clearTranscript();
-  stream = openSessionStream(api.eventsUrl(session.id), {
+  stream = openSessionStream(() => api.eventsUrl(session.id), {
     snapshot: (s) => {
       state.session = s;
       s.utterances.forEach(view.renderUtterance);
@@ -89,14 +91,74 @@ function subscribe(session) {
   loadConversation();
 }
 
-async function detectMeeting() {
-  const { cloudProjectNumber } = await api.config().catch(() => ({}));
-  const url = await detectMeetingUrl({ cloudProjectNumber, onError: view.showError });
-  if (!url) view.showManualInput();
-  return url;
+async function enterApp() {
+  state.user = tokenClaims();
+  if (!state.user) return showSignIn();
+  view.showError('');
+  view.showSignedIn(state.user);
+  render();
+  const bots = await api.listBots().catch((err) => (view.showError(err.message), null));
+  if (!state.user) return;
+  const current = bots && findActive(bots, state.meetUrl && codeOf(state.meetUrl));
+  if (current) {
+    state.meetUrl ||= current.url;
+    subscribe(current);
+  } else {
+    loadConversation();
+    if (bots) startDiscovery();
+  }
+}
+
+async function showSignIn() {
+  view.showSignedOut();
+  if (!state.config.googleClientId) return view.showError('Sign-in is not configured on the server (GOOGLE_OAUTH_CLIENT_ID).');
+  try {
+    await googleAuth.renderSignIn(view.signInContainer());
+  } catch (err) {
+    view.showError(err.message);
+  }
+}
+
+function signOut() {
+  stopDiscovery();
+  stream?.close();
+  stream = null;
+  api.signOut();
+  googleAuth?.disableAutoSelect();
+  Object.assign(state, { user: null, session: null, conversationScope: undefined });
+  view.clearTranscript();
+  showSignIn();
+}
+
+async function handleCredential(credential) {
+  view.showError('');
+  try {
+    await api.signIn(credential);
+    await enterApp();
+  } catch (err) {
+    view.showError(err.message);
+  }
 }
 
 view.onTab((tab) => view.showTab(tab));
+view.onSignOut(() => signOut());
+
+view.onVerifyOrganizer(async () => {
+  view.setBusy('verifyOrganizer', true);
+  view.setOrganizerStatus('Waiting for Google…');
+  try {
+    const code = await googleAuth.requestCode(state.config.organizerScopes || [], state.user.email);
+    const isOrganizer = await api.verifyOrganizer(code, state.meetUrl);
+    state.user = tokenClaims();
+    view.setOrganizerStatus(isOrganizer ? '' : 'Google says you are not the organizer of this meeting.');
+    if (state.session) Object.assign(state.session, { canStop: (await api.getBot(state.session.id)).canStop });
+    render();
+  } catch (err) {
+    view.setOrganizerStatus(err.message);
+  } finally {
+    view.setBusy('verifyOrganizer', false);
+  }
+});
 
 view.onAdd(async () => {
   view.showError('');
@@ -145,25 +207,14 @@ askView.onSubmit(async (question) => {
   }
 });
 
-view.onTokenChange(() => {
-  api.setToken(view.tokenValue());
-  view.hideTokenInput();
-  state.conversationScope = undefined;
-  init();
-});
-
-async function init() {
-  state.meetUrl = state.meetUrl || (await detectMeeting());
-  render();
-  const bots = await api.listBots().catch((err) => (view.showError(err.message), null));
-  const current = bots && findActive(bots, state.meetUrl && codeOf(state.meetUrl));
-  if (current) {
-    state.meetUrl ||= current.url;
-    subscribe(current);
-  } else {
-    loadConversation();
-    if (bots) startDiscovery();
-  }
+async function boot() {
+  state.config = await api.config().catch(() => ({}));
+  state.meetUrl = await detectMeetingUrl({ cloudProjectNumber: state.config.cloudProjectNumber, onError: view.showError });
+  if (!state.meetUrl) view.showManualInput();
+  googleAuth = createGoogleAuth({ clientId: state.config.googleClientId, onCredential: handleCredential });
+  googleAuth.preload().catch(() => {});
+  if (tokenClaims()) await enterApp();
+  else await showSignIn();
 }
 
-init();
+boot();

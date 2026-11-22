@@ -14,14 +14,13 @@ class LocalBotRunnerFactory extends BotRunnerFactory {
 
   create({ logger }) {
     return new LocalBotRunner({
-      transcriber: this.createTranscriber(),
+      transcriber: this.createTranscriber({ logger: logger.child('stt') }),
       logger,
       botOptions: {
         profileDir: this.profileDir,
         headless: this.headless,
         audioLimiter: this.audioLimiter,
         authFile: this.authFile && fs.existsSync(this.authFile) ? this.authFile : null,
-        stream: { format: 's16le', sampleRate: 16000, channels: 1 },
       },
     });
   }

@@ -1,6 +1,7 @@
 module.exports = {
   ...require('./bot-runner'),
   ...require('./bot-runner-factory'),
+  ...require('./bot-account'),
   ...require('./transcriber'),
   ...require('./meeting-repository'),
   ...require('./clock'),
@@ -8,4 +9,8 @@ module.exports = {
   ...require('./language-model'),
   ...require('./context-builder'),
   ...require('./conversation-repository'),
+  ...require('./identity-verifier'),
+  ...require('./token-service'),
+  ...require('./user-repository'),
+  ...require('./organizer-verifier'),
 };

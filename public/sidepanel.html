@@ -50,17 +50,34 @@
   .sources a { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sources::before { content: "Sources"; color: var(--muted); }
   form.ask { display: flex; gap: 8px; align-items: flex-end; padding: 8px 0 16px; border-top: 1px solid var(--line); }
+  #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .userbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+  .userbar img { width: 24px; height: 24px; border-radius: 50%; }
+  .userbar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.link { background: none; color: var(--accent); padding: 4px 8px; }
+  button.secondary { background: none; color: var(--accent); border: 1px solid var(--line); }
   [hidden] { display: none !important; }
 </style>
+<script src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>
   <h1>Meet Assistant</h1>
 
+  <section id="signin" hidden>
+    <p class="meta">Sign in with your Google account to use the assistant.</p>
+    <div id="signinButton"></div>
+  </section>
+  <div id="error" class="error"></div>
+
+  <div id="app" hidden>
+  <div class="userbar">
+    <img id="avatar" alt="" hidden>
+    <span id="userName"></span>
+    <button id="signOut" class="link" type="button">Sign out</button>
+  </div>
+
   <div class="row" id="manual" hidden>
     <input id="url" placeholder="https://meet.google.com/abc-defg-hij">
-  </div>
-  <div class="row" id="tokenRow" hidden>
-    <input id="token" type="password" placeholder="API token">
   </div>
 
   <div class="row">
@@ -68,8 +85,11 @@
     <button id="stop" class="stop" hidden>Remove assistant</button>
     <span id="status" class="status" hidden><span class="dot"></span><span id="statusText"></span></span>
   </div>
-  <div class="meta" id="owner" hidden>Only the meeting host can remove the assistant: in Meet open People, click ⋮ next to the assistant and choose “Remove from call”.</div>
-  <div id="error" class="error"></div>
+  <div class="row" id="organizerRow" hidden>
+    <button id="verifyOrganizer" class="secondary" type="button">I'm the organizer</button>
+    <span id="organizerStatus" class="meta"></span>
+  </div>
+  <div class="meta" id="owner" hidden>Only the meeting organizer can remove the assistant. The host can also remove it in Meet: People → ⋮ next to the assistant → “Remove from call”.</div>
 
   <div class="meta" id="meeting"></div>
   <div class="meta" id="people"></div>
@@ -94,6 +114,7 @@
       <button id="send" type="submit">Ask</button>
     </form>
   </section>
+  </div>
 
   <script type="module" src="/js/main.js"></script>
 </body>

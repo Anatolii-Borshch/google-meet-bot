@@ -1,6 +1,7 @@
 const { EventEmitter } = require('events');
 const { Meeting, createMeetingId } = require('../../domain/meeting');
 const { SessionStatus } = require('../../domain/session-status');
+const { meetingCode } = require('../../domain/meeting-code');
 
 class SessionCoordinator extends EventEmitter {
   constructor({ url, runner, meetings, clock, logger, addedBy = null }) {
@@ -71,27 +72,11 @@ class SessionCoordinator extends EventEmitter {
   }
 
   canBeStoppedBy(requester) {
-    return requester?.isMeetingOrganizer === true;
-  }
-
-  viewFor(requester) {
-    return { ...this.toJSON(), canStop: this.canBeStoppedBy(requester) };
+    return Boolean(requester?.organizerOf?.includes(meetingCode(this.url)));
   }
 
   get active() {
     return this.status !== SessionStatus.ENDED;
-  }
-
-  toJSON() {
-    return {
-      id: this.id,
-      url: this.url,
-      status: this.status,
-      endReason: this.endReason,
-      dir: this.location,
-      participants: this.meeting.participantNames(),
-      utterances: this.meeting.utterances,
-    };
   }
 }
 

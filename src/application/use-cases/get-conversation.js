@@ -1,4 +1,4 @@
-const { isValidClientId } = require('../../domain/conversation');
+const { isValidUserId } = require('../../domain/user');
 const { AppError, ErrorCode } = require('../errors');
 
 class GetConversation {
@@ -7,10 +7,10 @@ class GetConversation {
     this.conversations = conversations;
   }
 
-  async execute({ clientId, sessionId = null }) {
-    if (!isValidClientId(clientId)) throw new AppError(ErrorCode.INVALID_INPUT, 'missing client id');
+  async execute({ userId, sessionId = null }) {
+    if (!isValidUserId(userId)) throw new AppError(ErrorCode.UNAUTHENTICATED, 'sign in required');
     if (sessionId && !this.registry.get(sessionId)) throw new AppError(ErrorCode.NOT_FOUND, 'no such meeting');
-    return this.conversations.history({ scope: sessionId || null, clientId });
+    return this.conversations.history({ scope: sessionId || null, userId });
   }
 }
 

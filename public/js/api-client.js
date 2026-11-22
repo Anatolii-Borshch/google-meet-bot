@@ -1,24 +1,4 @@
-import { getClientId } from './client-id.js';
-
-const TOKEN_KEY = 'token';
-
-function getToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
-function setToken(value) {
-  try {
-    localStorage.setItem(TOKEN_KEY, value);
-  } catch {}
-}
-
-function headers() {
-  return { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}`, 'X-Client-Id': getClientId() };
-}
+import { getToken, setToken } from './session-token.js';
 
 function parseEvent(block) {
   let type = 'message';
@@ -32,10 +12,13 @@ function parseEvent(block) {
 
 export function createApiClient({ onUnauthorized }) {
   async function send(path, options = {}) {
-    const res = await fetch(path, { ...options, headers: headers() });
+    const headers = { 'Content-Type': 'application/json' };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(path, { ...options, headers });
     if (res.status === 401) {
       onUnauthorized();
-      throw new Error('API token required');
+      throw new Error('Please sign in again');
     }
     return res;
   }
@@ -68,16 +51,31 @@ export function createApiClient({ onUnauthorized }) {
     }
   }
 
+  const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body || {}) });
   const sessionQuery = (sessionId) => (sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '');
 
   return {
-    setToken,
     config: () => request('/api/config'),
+    signIn: async (credential) => {
+      const { token, user } = await post('/api/auth/google', { credential });
+      setToken(token);
+      return user;
+    },
+    verifyOrganizer: async (code, meetingUrl) => {
+      const { token, isOrganizer } = await post('/api/auth/organizer', { code, meetingUrl });
+      setToken(token);
+      return isOrganizer;
+    },
+    signOut: () => setToken(null),
     listBots: () => request('/api/bots'),
-    startBot: (url) => request('/api/bots', { method: 'POST', body: JSON.stringify({ url }) }),
+    getBot: (id) => request(`/api/bots/${id}`),
+    startBot: (url) => post('/api/bots', { url }),
     stopBot: (id) => request(`/api/bots/${id}`, { method: 'DELETE' }),
     conversation: (sessionId) => request(`/api/conversation${sessionQuery(sessionId)}`),
     ask,
-    eventsUrl: (id) => `/api/bots/${id}/events?token=${encodeURIComponent(getToken())}&client=${encodeURIComponent(getClientId())}`,
+    eventsUrl: async (id) => {
+      const { token } = await post('/api/auth/stream-token');
+      return `/api/bots/${id}/events?token=${encodeURIComponent(token)}`;
+    },
   };
 }

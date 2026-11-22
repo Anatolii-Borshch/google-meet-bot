@@ -1,11 +1,9 @@
-// Gemini Live API transcription (gemini-3.5-transcribe-live). No timestamps or diarization in
-// live mode, so timing comes from the base class audio clock.
 const { GoogleGenAI, Modality, StartSensitivity, EndSensitivity } = require('@google/genai');
 const { ResamplingTranscriber, RATE } = require('./resampling-transcriber');
 
 class GeminiLiveTranscriber extends ResamplingTranscriber {
-  constructor(options) {
-    super({ model: 'gemini-3.5-transcribe-live', languages: [], ...options });
+  constructor({ logger, ...options }) {
+    super({ logger, model: 'gemini-3.5-transcribe-live', languages: [], ...options });
     if (!this.opts.apiKey) throw new Error('Gemini API key missing (GEMINI_API_KEY)');
     this.ai = new GoogleGenAI({ apiKey: this.opts.apiKey });
     this.session = null;
@@ -32,18 +30,17 @@ class GeminiLiveTranscriber extends ResamplingTranscriber {
       },
       callbacks: {
         onmessage: (msg) => this.onMessage(msg),
-        onerror: (e) => this.emit('error', e.error || new Error(e.message || 'gemini live error')),
+        onerror: (e) => this.logger.error((e.error || e).message || 'gemini live error'),
         onclose: (e) => {
           this.session = null;
           this.flushPending();
           if (this.stopped) return;
-          // sessions are time-limited: reconnect and keep streaming
-          this.emit('log', `gemini session closed (${e?.reason || e?.code || 'no reason'}), reconnecting`);
-          setTimeout(() => this.connect().catch((err) => this.emit('error', err)), 1000);
+          this.logger.info(`gemini session closed (${e?.reason || e?.code || 'no reason'}), reconnecting`);
+          setTimeout(() => this.connect().catch((err) => this.logger.error(`reconnect failed: ${err.message}`)), 1000);
         },
       },
     });
-    this.emit('log', `gemini connected (${this.opts.model})`);
+    this.logger.info(`gemini connected (${this.opts.model})`);
   }
 
   send(pcm) {
@@ -59,9 +56,10 @@ class GeminiLiveTranscriber extends ResamplingTranscriber {
   async close() {
     if (!this.session) return;
     this.session.sendRealtimeInput({ audioStreamEnd: true });
-    await new Promise((r) => setTimeout(r, 2000)); // let the last final transcript arrive
+    await new Promise((r) => setTimeout(r, 2000));
     this.flushPending();
     this.session?.close();
+    this.logger.info('disconnected');
   }
 }
 
