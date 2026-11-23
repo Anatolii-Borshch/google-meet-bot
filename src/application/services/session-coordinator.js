@@ -30,7 +30,7 @@ class SessionCoordinator extends EventEmitter {
         logger.info(`participant joined: ${name}`);
         this.emit('participant', name);
       }
-      this.emit('speaking', s.speaking);
+      this.emit('speaking', s.speaking, s.at);
     });
     runner.on('text', (t) => {
       for (const { piece, utterance, index } of meeting.addText(t)) {
@@ -69,6 +69,45 @@ class SessionCoordinator extends EventEmitter {
     this.logger.info(`stop requested: ${reason}`);
     this.runner.stop(reason).catch((err) => this.logger.error(`stop failed: ${err.message}`));
     return this.done;
+  }
+
+  recordAssistantSpeech({ text, start, end }) {
+    const { piece, utterance, index } = this.meeting.addAssistantSpeech({ text, start, end });
+    this.meetings.appendTranscriptPiece(this.meeting.id, piece).catch((err) => this.logger.error(`transcript write failed: ${err.message}`));
+    this.emit('utterance', utterance, index);
+    return utterance;
+  }
+
+  say(pcm, sampleRate) {
+    return this.runner.say(pcm, sampleRate);
+  }
+
+  stopSpeaking() {
+    return this.runner.stopSpeaking();
+  }
+
+  showImage(png) {
+    return this.runner.showImage(png);
+  }
+
+  clearImage() {
+    return this.runner.clearImage();
+  }
+
+  setMicrophone(on) {
+    return this.runner.setMicrophone(on);
+  }
+
+  setCamera(on) {
+    return this.runner.setCamera(on);
+  }
+
+  get inMeeting() {
+    return this.status === SessionStatus.RECORDING;
+  }
+
+  get code() {
+    return meetingCode(this.url);
   }
 
   canBeStoppedBy(requester) {

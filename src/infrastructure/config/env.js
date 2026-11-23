@@ -1,5 +1,6 @@
 const dotenv = require('dotenv');
 
+const numberOr = (value, fallback) => (value === undefined || value === '' || !Number.isFinite(Number(value)) ? fallback : Number(value));
 const list = (value) => (value || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 function loadConfig(env = process.env) {
@@ -42,9 +43,24 @@ function loadConfig(env = process.env) {
       webSearch: env.LLM_WEB_SEARCH !== '0',
       answerLanguages: list(env.LLM_ANSWER_LANGUAGES),
       fallbackLanguage: env.LLM_FALLBACK_LANGUAGE || 'en',
-      contextBuilder: env.LLM_CONTEXT || 'full-transcript',
+      contextBuilder: env.LLM_CONTEXT || 'transcript-and-lecture',
       contextChars: Number(env.LLM_CONTEXT_CHARS) || 200_000,
       historyTurns: env.LLM_HISTORY_TURNS === undefined || env.LLM_HISTORY_TURNS === '' ? 10 : Number(env.LLM_HISTORY_TURNS),
+    },
+    tts: {
+      provider: env.TTS_PROVIDER || 'gemini',
+      model: env.TTS_MODEL || '',
+      voice: env.TTS_VOICE || '',
+      apiKey: env.GEMINI_API_KEY,
+    },
+    lecture: {
+      dir: env.LECTURES_DIR || 'lectures',
+      interruptSec: numberOr(env.LECTURE_INTERRUPT_SEC, 1.5),
+      maxUploadMb: numberOr(env.LECTURE_MAX_UPLOAD_MB, 50),
+      sofficePath: env.SOFFICE_PATH || null,
+      presynthSentences: numberOr(env.LECTURE_PRESYNTH_SENTENCES, 3),
+      converter: 'libreoffice',
+      renderer: 'pdfjs',
     },
     logging: {
       level: env.LOG_LEVEL || 'info',

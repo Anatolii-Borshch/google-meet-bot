@@ -6,6 +6,9 @@ const STATUS_BY_CODE = {
   [ErrorCode.FORBIDDEN]: 403,
   [ErrorCode.NOT_FOUND]: 404,
   [ErrorCode.BUSY]: 409,
+  [ErrorCode.CONFLICT]: 409,
+  [ErrorCode.TOO_LARGE]: 413,
+  [ErrorCode.UNSUPPORTED]: 415,
   [ErrorCode.UNAVAILABLE]: 503,
 };
 
@@ -15,8 +18,8 @@ function sendJson(res, status, body) {
 }
 
 function sendError(res, err) {
-  const status = err instanceof AppError ? STATUS_BY_CODE[err.code] || 400 : 500;
-  sendJson(res, status, { error: err.message });
+  const known = err instanceof AppError;
+  sendJson(res, known ? STATUS_BY_CODE[err.code] || 400 : 500, { error: known ? err.message : 'internal error' });
 }
 
 function readJson(req) {

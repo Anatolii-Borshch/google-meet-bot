@@ -53,7 +53,7 @@ export function createPanelView(doc) {
   }
 
   function showTab(name) {
-    for (const tab of ['transcript', 'ask']) {
+    for (const tab of ['transcript', 'ask', 'lecture']) {
       $(`${tab}Tab`).hidden = tab !== name;
       $(`${tab}TabButton`).classList.toggle('active', tab === name);
       $(`${tab}TabButton`).setAttribute('aria-selected', String(tab === name));
@@ -95,6 +95,7 @@ export function createPanelView(doc) {
     onTab: (fn) => {
       $('transcriptTabButton').onclick = () => fn('transcript');
       $('askTabButton').onclick = () => fn('ask');
+      $('lectureTabButton').onclick = () => fn('lecture');
     },
   };
 }

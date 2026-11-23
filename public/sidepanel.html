@@ -56,6 +56,16 @@
   .userbar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.link { background: none; color: var(--accent); padding: 4px 8px; }
   button.secondary { background: none; color: var(--accent); border: 1px solid var(--line); }
+  select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--fg); background: var(--bg); }
+  .lecture-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .lecture-state { font-weight: 500; margin: 8px 0; }
+  .lecture-state.paused { color: #e37400; }
+  .lecture-state.playing { color: var(--accent); }
+  .steps { margin: 0 0 8px; padding-left: 18px; }
+  .segment { margin-bottom: 10px; padding: 4px; border-radius: 8px; }
+  .segment b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 2px; }
+  .segment textarea { width: 100%; resize: vertical; }
+  .segment.current { background: var(--flash); }
   [hidden] { display: none !important; }
 </style>
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -97,6 +107,7 @@
   <div class="tabs" role="tablist">
     <button id="transcriptTabButton" role="tab" class="active" aria-selected="true">Transcript</button>
     <button id="askTabButton" role="tab" aria-selected="false">Ask</button>
+    <button id="lectureTabButton" role="tab" aria-selected="false">Lecture</button>
   </div>
 
   <section class="tab" id="transcriptTab">
@@ -113,6 +124,42 @@
       <textarea id="question" rows="2" maxlength="4000" placeholder="Ask about the meeting or anything else…"></textarea>
       <button id="send" type="submit">Ask</button>
     </form>
+  </section>
+
+  <section class="tab" id="lectureTab" hidden>
+    <div class="scroll">
+      <div class="meta" id="lectureHint"></div>
+      <div id="lectureState" class="lecture-state"></div>
+      <div id="lectureMessage" class="error"></div>
+      <div class="row" id="lectureControls" hidden>
+        <button id="lecturePrev" class="secondary" type="button" title="Previous section">◀</button>
+        <button id="lectureStart" type="button">Start</button>
+        <button id="lecturePause" type="button">Pause</button>
+        <button id="lectureResume" type="button">Resume</button>
+        <button id="lectureNext" class="secondary" type="button" title="Next section">▶</button>
+        <button id="lectureStop" class="stop" type="button">Stop</button>
+      </div>
+      <form class="lecture-form" id="lectureForm" hidden>
+        <label class="meta">Language
+          <select id="lectureLanguage">
+            <option value="uk">Українська</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <textarea id="lecturePlan" rows="3" maxlength="20000" placeholder="Meeting plan (topic, audience, goal)"></textarea>
+        <textarea id="lectureText" rows="8" maxlength="200000" placeholder="Lecture text"></textarea>
+        <button id="lectureCreate" type="submit">Create lecture</button>
+      </form>
+      <div class="row" id="lectureSlidesRow" hidden>
+        <input id="lectureFile" type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+        <button id="lecturePrepare" type="button">Prepare</button>
+      </div>
+      <ol class="steps meta" id="lectureSteps" hidden></ol>
+      <div id="lectureScript"></div>
+      <div class="row" id="lectureScriptRow" hidden>
+        <button id="lectureSaveScript" class="secondary" type="button">Save script</button>
+      </div>
+    </div>
   </section>
   </div>
 

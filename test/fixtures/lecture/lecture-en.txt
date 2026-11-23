@@ -1,0 +1,11 @@
+Good afternoon, everyone! Today we will talk about REST APIs, one of the most common ways for programs to exchange data over a network. We will cover the core principles, HTTP methods, status codes and typical design mistakes. By the end you will have a checklist for reviewing your own API.
+
+REST is an architectural style, not a protocol or a library. It describes how a client and a server interact through resources, each of which has its own address. The server does not store client state between requests, so every request carries everything needed to process it.
+
+The GET method reads a resource and does not change data on the server. The POST method creates a new resource, while PUT replaces an existing one completely. The PATCH method changes only part of a resource, and DELETE removes it. Remember that GET, PUT and DELETE must be idempotent: calling them again does not change the result.
+
+Codes starting with two mean success: 200 means everything is fine, 201 means the resource was created. Codes starting with four are client errors: 400 is a bad request, 401 means authentication is required, 404 means the resource was not found. Five means a server error, and the client is not at fault.
+
+The most common mistake is using verbs in URLs, for example get-users instead of GET on users. The second mistake is always returning code 200, even when an error occurred. The third is the lack of versioning, which makes every change break existing clients.
+
+Let us summarize. Resources are nouns in URLs, actions are expressed by HTTP methods, and the outcome by status codes. Version your API and describe it with a specification such as OpenAPI. Thank you for your attention, and you can ask your questions in the Ask tab of the side panel.

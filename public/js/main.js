@@ -5,18 +5,24 @@ import { openSessionStream } from './session-stream.js';
 import { tokenClaims } from './session-token.js';
 import { createPanelView } from './views/panel-view.js';
 import { createAskView } from './views/ask-view.js';
+import { createLectureView } from './views/lecture-view.js';
+import { createLecturePanel } from './lecture-panel.js';
 import { codeOf } from './meeting-code.js';
 
 const DISCOVERY_MS = 5000;
 const view = createPanelView(document);
 const askView = createAskView(document, { onCite: (seconds) => view.scrollToTime(seconds) });
 const api = createApiClient({ onUnauthorized: () => signOut() });
+const lecturePanel = createLecturePanel({ api, view: createLectureView(document) });
 const state = { config: {}, meetUrl: null, user: null, session: null, speaking: new Set(), conversationScope: undefined, asking: false };
 let googleAuth = null;
 let stream = null;
 let discovery = null;
 
-const render = () => view.render(state);
+const render = () => {
+  view.render(state);
+  if (state.user) lecturePanel.setContext({ session: state.session, user: state.user, meetUrl: state.meetUrl });
+};
 const findActive = (bots, code) => bots.find((b) => b.status !== 'ended' && (!code || codeOf(b.url) === code));
 
 function stopDiscovery() {
@@ -125,6 +131,7 @@ function signOut() {
   stream = null;
   api.signOut();
   googleAuth?.disableAutoSelect();
+  lecturePanel.reset();
   Object.assign(state, { user: null, session: null, conversationScope: undefined });
   view.clearTranscript();
   showSignIn();

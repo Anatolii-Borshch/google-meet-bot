@@ -1,0 +1,5 @@
+Topic: Introduction to REST APIs
+Length: 6 slides, about 3 minutes of narration
+Audience: students and beginner developers
+Goal: explain REST principles, HTTP methods, status codes and common design mistakes
+Format: narration only, questions go to the Ask tab

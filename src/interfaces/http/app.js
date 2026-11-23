@@ -6,13 +6,15 @@ const { createAuthController } = require('./controllers/auth-controller');
 const { createBotsController } = require('./controllers/bots-controller');
 const { createConfigController } = require('./controllers/config-controller');
 const { createQuestionsController } = require('./controllers/questions-controller');
+const { createLectureController } = require('./controllers/lecture-controller');
 
-function createHttpApp({ useCases, settings, paths, logger }) {
+function createHttpApp({ useCases, settings, paths, logger, events = {} }) {
   const router = buildRouter({
     auth: createAuthController(useCases),
     bots: createBotsController({ ...useCases, logger: logger.child('live') }),
     questions: createQuestionsController(useCases),
     config: createConfigController(settings.publicConfig),
+    lectures: createLectureController({ useCases, events: events.lecture, maxUploadBytes: settings.maxUploadBytes, logger: logger.child('lecture-http') }),
   });
   const serveStatic = createStaticHandler({
     rootDir: paths.publicDir,

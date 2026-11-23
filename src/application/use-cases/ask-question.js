@@ -4,8 +4,9 @@ const { AppError, ErrorCode } = require('../errors');
 const { buildSystemPrompt } = require('../prompts/assistant-prompt');
 
 class AskQuestion {
-  constructor({ registry, conversations, languageModel, contextBuilder, clock, logger, webSearch = true, languages = {}, historyTurns = 10, maxQuestionChars = 4000 }) {
+  constructor({ registry, conversations, languageModel, contextBuilder, clock, logger, lectures = null, webSearch = true, languages = {}, historyTurns = 10, maxQuestionChars = 4000 }) {
     this.registry = registry;
+    this.lectures = lectures;
     this.conversations = conversations;
     this.languageModel = languageModel;
     this.contextBuilder = contextBuilder;
@@ -27,10 +28,21 @@ class AskQuestion {
 
     const key = { scope: session ? session.id : null, userId };
     const history = lastTurns(await this.conversations.history(key), this.historyTurns);
-    const context = session ? this.contextBuilder.build(session.meeting, { live: session.active }) : null;
+    const lecture = session ? await this.lectureFor(session) : null;
+    const context = session ? this.contextBuilder.build(session.meeting, { live: session.active, lecture }) : null;
     const system = buildSystemPrompt({ context, now: this.clock.now(), languages: this.languages });
     const messages = [...history.map(({ role, text: t }) => ({ role, text: t })), { role: Role.USER, text }];
     return this.answer({ key, system, messages, text });
+  }
+
+  async lectureFor(session) {
+    if (!this.lectures) return null;
+    try {
+      return await this.lectures.findForSession(session.id);
+    } catch (err) {
+      this.logger.warn(`lecture lookup failed for ${session.id}: ${err.message}`);
+      return null;
+    }
   }
 
   async *answer({ key, system, messages, text }) {

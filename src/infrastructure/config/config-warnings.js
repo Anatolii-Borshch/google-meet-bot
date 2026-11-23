@@ -11,6 +11,13 @@ function configWarnings(config) {
     warnings.push(`CLOUD_PROJECT_NUMBER "${projectNumber}" is not a project number (digits only, not the project ID): the add-on will fail to start in Meet`);
   }
   if (!config.stt.apiKey) warnings.push('GEMINI_API_KEY is empty: transcription and answers will fail');
+  const { tts, lecture } = config;
+  if (!tts.model) warnings.push('TTS_MODEL is empty: the lecture voice will fail (see .env.example)');
+  if (!tts.voice) warnings.push('TTS_VOICE is empty: the default voice of the TTS model is used');
+  if (!lecture.sofficePath) warnings.push('SOFFICE_PATH is empty: PowerPoint slides cannot be converted, upload PDF slides');
+  if (!(lecture.interruptSec > 0)) warnings.push(`LECTURE_INTERRUPT_SEC "${lecture.interruptSec}" is not a positive number: interruptions are not detected`);
+  if (config.llm.contextBuilder === 'full-transcript') warnings.push('LLM_CONTEXT is full-transcript: the Ask tab does not see the lecture plan and script (use transcript-and-lecture)');
+  if (!(lecture.maxUploadMb > 0)) warnings.push(`LECTURE_MAX_UPLOAD_MB "${lecture.maxUploadMb}" is not a positive number: slide uploads are rejected`);
   return warnings;
 }
 

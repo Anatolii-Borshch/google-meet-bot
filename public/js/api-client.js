@@ -10,9 +10,17 @@ function parseEvent(block) {
   return data.length ? { type, data: JSON.parse(data.join('\n')) } : null;
 }
 
+const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+function slideContentType(file) {
+  if (/\.pptx$/i.test(file.name)) return PPTX_TYPE;
+  if (/\.pdf$/i.test(file.name)) return 'application/pdf';
+  return file.type || 'application/octet-stream';
+}
+
 export function createApiClient({ onUnauthorized }) {
-  async function send(path, options = {}) {
-    const headers = { 'Content-Type': 'application/json' };
+  async function send(path, { contentType = 'application/json', ...options } = {}) {
+    const headers = { 'Content-Type': contentType };
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(path, { ...options, headers });
@@ -25,10 +33,16 @@ export function createApiClient({ onUnauthorized }) {
 
   async function request(path, options) {
     const res = await send(path, options);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || res.statusText);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(body.error || res.statusText);
+      error.status = res.status;
+      throw error;
+    }
     return body;
   }
+
+  const lecturePath = (id, action = '') => `/api/lectures/${encodeURIComponent(id)}${action ? `/${action}` : ''}`;
 
   async function ask(question, sessionId, handlers) {
     const res = await send('/api/questions', { method: 'POST', body: JSON.stringify({ question, sessionId }) });
@@ -76,6 +90,16 @@ export function createApiClient({ onUnauthorized }) {
     eventsUrl: async (id) => {
       const { token } = await post('/api/auth/stream-token');
       return `/api/bots/${id}/events?token=${encodeURIComponent(token)}`;
+    },
+    sessionLecture: (sessionId) => request(`/api/sessions/${encodeURIComponent(sessionId)}/lecture`),
+    createLecture: (sessionId, { plan, text, language }) => post(`/api/sessions/${encodeURIComponent(sessionId)}/lecture`, { plan, text, language }),
+    getLecture: (id) => request(lecturePath(id)),
+    uploadSlides: (id, file) => request(lecturePath(id, 'slides'), { method: 'PUT', body: file, contentType: slideContentType(file) }),
+    saveScript: (id, script) => request(lecturePath(id, 'script'), { method: 'PUT', body: JSON.stringify({ script }) }),
+    lectureAction: (id, action, body) => post(lecturePath(id, action), body),
+    lectureEventsUrl: async (id) => {
+      const { token } = await post('/api/auth/stream-token');
+      return `${lecturePath(id, 'events')}?token=${encodeURIComponent(token)}`;
     },
   };
 }

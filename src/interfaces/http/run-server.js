@@ -1,8 +1,8 @@
 const { createHttpApp } = require('./app');
 
-function runServer({ useCases, paths, logger, settings, warnings = [], summary }) {
+function runServer({ useCases, paths, logger, settings, events = {}, warnings = [], summary }) {
   const log = logger.child('server');
-  const server = createHttpApp({ useCases, paths, logger, settings });
+  const server = createHttpApp({ useCases, paths, logger, settings, events });
 
   server.on('error', (err) => {
     log.error(`cannot listen on port ${settings.port}: ${err.message}`);

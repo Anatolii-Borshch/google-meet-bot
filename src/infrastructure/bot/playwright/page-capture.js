@@ -7,6 +7,11 @@ function pageCapture({ limiter = true } = {}) {
   let ctx, mix;
   let peak = 0;
   let netPeak = 0;
+  const selfIds = new Set();
+  let selfNames = new Set();
+  const isOwn = (track) => window.__meetAssistantOwnsTrack?.(track) === true;
+  const showsOwnVideo = (el) =>
+    [...el.querySelectorAll('video')].some((v) => v.srcObject instanceof MediaStream && v.srcObject.getVideoTracks().some(isOwn));
 
   const OrigPC = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends OrigPC {
@@ -61,6 +66,7 @@ function pageCapture({ limiter = true } = {}) {
     document.querySelectorAll('audio, video').forEach((el) => {
       const stream = el.srcObject;
       if (el.paused || !(stream instanceof MediaStream) || !stream.getAudioTracks().length) return;
+      if (stream.getAudioTracks().some(isOwn)) return;
       attach(stream, `<${el.tagName.toLowerCase()}>`);
     });
   }
@@ -128,13 +134,20 @@ function pageCapture({ limiter = true } = {}) {
     document.querySelectorAll('[data-participant-id]').forEach((el) => {
       const id = el.getAttribute('data-participant-id');
       const name = (el.querySelector('span.notranslate')?.textContent || '').trim();
-      const t = tiles.get(id) || { name: '', speaking: false, self: false };
+      const t = tiles.get(id) || { name: '', speaking: false, self: selfIds.has(id) };
       if (!t.name && name.length >= 2 && name.length <= 50 && !JUNK_NAME.test(name)) t.name = name;
-      t.self ||= el.hasAttribute('data-self-name') || !!el.querySelector('[data-self-name]');
+      if (!t.self) {
+        const how = el.hasAttribute('data-self-name') || el.querySelector('[data-self-name]') ? 'data-self-name' : showsOwnVideo(el) ? 'own camera' : null;
+        if (how) {
+          t.self = true;
+          selfIds.add(id);
+          window.__meetRecorderLog(`own tile detected (${how})`);
+        }
+      }
       t.speaking ||= SPEAKING_CLASSES.some((c) => el.classList.contains(c) || el.querySelector('.' + c));
       tiles.set(id, t);
     });
-    const others = [...tiles.values()].filter((t) => t.name && !t.self);
+    const others = [...tiles.values()].filter((t) => t.name && !t.self && !selfNames.has(t.name));
     return {
       speaking: others.filter((t) => t.speaking).map((t) => t.name).sort(),
       present: [...new Set(others.map((t) => t.name))].sort(),
@@ -149,8 +162,9 @@ function pageCapture({ limiter = true } = {}) {
     window.__meetRecorderSpeakers(tiles.speaking, tiles.present);
   }
 
-  window.__meetRecorderStart = async () => {
+  window.__meetRecorderStart = async ({ selfNames: names = [] } = {}) => {
     if (ctx) return;
+    selfNames = new Set(names.filter(Boolean));
     ctx = new OrigAC({ sampleRate: 48000 });
     mix = ctx.createGain();
     let input = mix;

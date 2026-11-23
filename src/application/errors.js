@@ -4,6 +4,9 @@ const ErrorCode = Object.freeze({
   FORBIDDEN: 'forbidden',
   NOT_FOUND: 'not_found',
   BUSY: 'busy',
+  CONFLICT: 'conflict',
+  TOO_LARGE: 'too_large',
+  UNSUPPORTED: 'unsupported',
   UNAVAILABLE: 'unavailable',
 });
 

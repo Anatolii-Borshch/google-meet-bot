@@ -1,0 +1,245 @@
+{
+  "thresholdSec": 1.5,
+  "ignore": [
+    "Meet Assistant"
+  ],
+  "cases": [
+    {
+      "name": "nobody speaks",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 5
+        },
+        {
+          "t": 10
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "short remark below threshold",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 11.4
+        },
+        {
+          "t": 11.45,
+          "speaking": []
+        },
+        {
+          "t": 15
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "exactly at threshold",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 11.5
+        }
+      ],
+      "expected": [
+        {
+          "by": "Anna",
+          "at": 11.5
+        }
+      ]
+    },
+    {
+      "name": "long speech reports once",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 11.5
+        },
+        {
+          "t": 12
+        },
+        {
+          "t": 14
+        },
+        {
+          "t": 16
+        }
+      ],
+      "expected": [
+        {
+          "by": "Anna",
+          "at": 11.5
+        }
+      ]
+    },
+    {
+      "name": "gap resets the timer",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 11
+        },
+        {
+          "t": 11.1,
+          "speaking": []
+        },
+        {
+          "t": 11.4,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 12.5
+        },
+        {
+          "t": 12.6,
+          "speaking": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "assistant own speech ignored",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Meet Assistant"
+          ]
+        },
+        {
+          "t": 15
+        },
+        {
+          "t": 20
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "assistant plus guest, guest counts",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": true
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Meet Assistant",
+            "Boris"
+          ]
+        },
+        {
+          "t": 11.5
+        }
+      ],
+      "expected": [
+        {
+          "by": "Boris",
+          "at": 11.5
+        }
+      ]
+    },
+    {
+      "name": "not playing, no interruption",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [],
+          "playing": false
+        },
+        {
+          "t": 10,
+          "speaking": [
+            "Anna"
+          ]
+        },
+        {
+          "t": 14
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "playback starts mid speech, timer starts at playback",
+      "steps": [
+        {
+          "t": 0,
+          "speaking": [
+            "Anna"
+          ],
+          "playing": false
+        },
+        {
+          "t": 10,
+          "playing": true
+        },
+        {
+          "t": 11
+        },
+        {
+          "t": 11.5
+        }
+      ],
+      "expected": [
+        {
+          "by": "Anna",
+          "at": 11.5
+        }
+      ]
+    }
+  ]
+}

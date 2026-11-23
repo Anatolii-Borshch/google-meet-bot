@@ -13,3 +13,6 @@ logs/
 conversations/
 data/
 README.md
+lectures/
+.tmp/
+spikes/out/

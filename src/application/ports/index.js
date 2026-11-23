@@ -13,4 +13,9 @@ module.exports = {
   ...require('./token-service'),
   ...require('./user-repository'),
   ...require('./organizer-verifier'),
+  ...require('./speech-synthesizer'),
+  ...require('./document-converter'),
+  ...require('./slide-renderer'),
+  ...require('./lecture-script-writer'),
+  ...require('./lecture-repository'),
 };
