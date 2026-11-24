@@ -7,6 +7,21 @@ function pageCapture({ limiter = true } = {}) {
   let ctx, mix;
   let peak = 0;
   let netPeak = 0;
+  const SPEECH_LEVEL = 0.1;
+  const SPEECH_BLOCKS = 2;
+  const OWN_VOICE_POLLS = 4;
+  const VOICE_HANGOVER_POLLS = 4;
+  const VOICE_START_POLLS = 6;
+  let blocks = 0;
+  let blocksAtPoll = 0;
+  let loudSincePoll = 0;
+  let peakSincePoll = 0;
+  let polls = 0;
+  let wasPlaying = false;
+  let voiceStartPoll = -Infinity;
+  let voicePolls = 0;
+  let selfByVoice = false;
+  const runs = new Map();
   const selfIds = new Set();
   let selfNames = new Set();
   const isOwn = (track) => window.__meetAssistantOwnsTrack?.(track) === true;
@@ -85,11 +100,16 @@ function pageCapture({ limiter = true } = {}) {
 
   function emit(f) {
     const i16 = new Int16Array(f.length);
+    let blockPeak = 0;
     for (let i = 0; i < f.length; i++) {
       const s = Math.max(-1, Math.min(1, f[i]));
       i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      if (Math.abs(s) > peak) peak = Math.abs(s);
+      if (Math.abs(s) > blockPeak) blockPeak = Math.abs(s);
     }
+    if (blockPeak > peak) peak = blockPeak;
+    blocks++;
+    if (blockPeak >= SPEECH_LEVEL) loudSincePoll++;
+    if (blockPeak > peakSincePoll) peakSincePoll = blockPeak;
     const u8 = new Uint8Array(i16.buffer);
     let bin = '';
     for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
@@ -105,6 +125,8 @@ function pageCapture({ limiter = true } = {}) {
       });
     }
   }
+
+  window.__meetRecorderConnected = () => [...pcs].some((pc) => pc.connectionState === 'connected');
 
   const dB = (v) => (v > 0 ? (20 * Math.log10(v)).toFixed(1) : '-inf');
 
@@ -128,7 +150,47 @@ function pageCapture({ limiter = true } = {}) {
   };
 
   const SPEAKING_CLASSES = ['Oaajhc', 'HX2H7', 'wEsLMd', 'OgVli'];
-  const JUNK_NAME = /^Google Participant \(|spaces\/|devices\//;
+  const JUNK_NAME = /^Google Participant \(|spaces\/|devices\/|\(presentation\)$/i;
+  function detectOwnVoice(tiles) {
+    polls++;
+    const playing = (window.__meetAssistantMedia?.queued?.() || 0) > 0;
+    if (playing && !wasPlaying) voiceStartPoll = polls;
+    wasPlaying = playing;
+    voicePolls = playing ? VOICE_HANGOVER_POLLS : Math.max(0, voicePolls - 1);
+    const flowing = blocks !== blocksAtPoll && sources.size > 0;
+    blocksAtPoll = blocks;
+    const loud = loudSincePoll;
+    const level = peakSincePoll;
+    loudSincePoll = 0;
+    peakSincePoll = 0;
+    for (const id of [...runs.keys()]) if (!tiles.get(id)?.speaking) runs.delete(id);
+    for (const [id, t] of tiles) {
+      if (!t.speaking || t.self) continue;
+      let run = runs.get(id);
+      if (!run) {
+        run = { afterVoice: voicePolls > 0 && polls - voiceStartPoll <= VOICE_START_POLLS, loud: 0, peak: 0, silentPolls: 0, logged: false };
+        runs.set(id, run);
+      }
+      run.loud += loud;
+      run.peak = Math.max(run.peak, level);
+      if (selfByVoice || !voicePolls || !flowing) continue;
+      if (!run.afterVoice || run.loud >= SPEECH_BLOCKS) {
+        if (!run.logged && t.name) {
+          run.logged = true;
+          window.__meetRecorderLog(`"${t.name}" speaks while the bot talks (${run.afterVoice ? 'audio' : 'started before the bot'}, peak ${dB(run.peak)} dB)`);
+        }
+        continue;
+      }
+      t.speaking = false;
+      if (++run.silentPolls < OWN_VOICE_POLLS || !t.name) continue;
+      t.self = true;
+      selfIds.add(id);
+      selfNames.add(t.name);
+      selfByVoice = true;
+      window.__meetRecorderLog(`own tile detected (own voice: "${t.name}")`);
+    }
+  }
+
   function readTiles() {
     const tiles = new Map();
     document.querySelectorAll('[data-participant-id]').forEach((el) => {
@@ -147,6 +209,7 @@ function pageCapture({ limiter = true } = {}) {
       t.speaking ||= SPEAKING_CLASSES.some((c) => el.classList.contains(c) || el.querySelector('.' + c));
       tiles.set(id, t);
     });
+    detectOwnVoice(tiles);
     const others = [...tiles.values()].filter((t) => t.name && !t.self && !selfNames.has(t.name));
     return {
       speaking: others.filter((t) => t.speaking).map((t) => t.name).sort(),

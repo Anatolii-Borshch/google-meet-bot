@@ -8,6 +8,7 @@ const { Mp3Encoder } = require('./mp3-encoder');
 const { NarrationMixer } = require('./narration-mixer');
 const { VoicePlayer } = require('./voice-player');
 const { MeetControls, PageMediaChannel } = require('./meet-controls');
+const { MeetCallState, LEAVE_CALL } = require('./meet-call-state');
 
 const DEFAULTS = {
   url: null,
@@ -34,7 +35,8 @@ async function clickIfVisible(locator) {
 class MeetBot extends EventEmitter {
   constructor({ logger, ...options }) {
     super();
-    this.opts = { ...DEFAULTS, ...options };
+    this.opts = { ...DEFAULTS, ...options, botName: options.botName || DEFAULTS.botName };
+    this.configuredName = options.botName || null;
     if (!this.opts.url) throw new Error('url is required');
     this.logger = logger;
     this.encoder = new Mp3Encoder({ inputRate: CAPTURE_RATE, path: this.opts.mp3Path, bitrate: this.opts.mp3Bitrate, logger });
@@ -46,7 +48,8 @@ class MeetBot extends EventEmitter {
     this.voice = null;
     this.controls = null;
     this.media = null;
-    this.selfName = null;
+    this.selfNames = [];
+    this.call = null;
   }
 
   audioTime() {
@@ -79,6 +82,7 @@ class MeetBot extends EventEmitter {
       await page.addInitScript(pageCapture, { limiter: o.audioLimiter });
       this.media = new PageMediaChannel(page);
       this.controls = new MeetControls({ page, logger });
+      this.call = new MeetCallState({ page });
       this.voice = new VoicePlayer({ channel: this.media, clock: () => this.samples, mixer: this.mixer, rate: CAPTURE_RATE, logger });
 
       const url = new URL(o.url);
@@ -88,7 +92,7 @@ class MeetBot extends EventEmitter {
       await this.join();
 
       this.encoder.start();
-      await page.evaluate((selfNames) => window.__meetRecorderStart({ selfNames }), [this.selfName].filter(Boolean));
+      await page.evaluate((selfNames) => window.__meetRecorderStart({ selfNames }), this.selfNames);
       logger.info('joined, recording');
       this.joined = true;
       this.emit('joined');
@@ -106,7 +110,7 @@ class MeetBot extends EventEmitter {
   async join() {
     const { page, opts: o, logger } = this;
     const joinBtn = page.getByRole('button', { name: /^(join now|ask to join)$/i });
-    const leaveBtn = page.getByRole('button', { name: /leave call/i });
+    const leaveBtn = page.getByRole('button', { name: LEAVE_CALL });
     const rejected = page.getByText(/denied your request|removed you from|can't join this call|meeting has ended/i);
 
     await joinBtn.first().waitFor({ timeout: 60_000 });
@@ -114,12 +118,12 @@ class MeetBot extends EventEmitter {
     const nameInput = page.getByRole('textbox', { name: /your name/i });
     if (await visible(nameInput)) {
       await nameInput.first().fill(o.botName);
-      this.selfName = o.botName;
+      this.selfNames = [o.botName];
     } else {
-      this.selfName = await this.accountName();
+      this.selfNames = [...new Set([this.configuredName, await this.accountName()].filter(Boolean))];
     }
-    if (this.selfName) logger.info(`joining as "${this.selfName}"`);
-    else logger.warn('own display name not found; the own tile is detected by its camera only');
+    if (this.selfNames.length) logger.info(`joining as ${this.selfNames.map((n) => `"${n}"`).join(' or ')}`);
+    else logger.warn('own display name not found: set BOT_NAME to the bot account name shown in Meet, otherwise the bot hears itself as a participant');
     await clickIfVisible(page.getByRole('button', { name: /turn off microphone/i }));
     await clickIfVisible(page.getByRole('button', { name: /turn off camera/i }));
 
@@ -187,15 +191,24 @@ class MeetBot extends EventEmitter {
 
   monitor() {
     const { page, opts: o, logger } = this;
-    const leaveBtn = page.getByRole('button', { name: /leave call/i });
     let aloneSince = null;
     let misses = 0;
+    let controlsHidden = false;
 
     const tick = async () => {
       if (this.stopping) return;
       try {
-        misses = (await visible(leaveBtn)) ? 0 : misses + 1;
+        const call = await this.call.read();
+        if (call.ended) return this.stop('meeting ended or bot removed');
+        misses = call.inCall ? 0 : misses + 1;
         if (misses >= 3) return this.stop('meeting ended or bot removed');
+        if (call.controlsHidden !== controlsHidden) {
+          controlsHidden = call.controlsHidden;
+          if (controlsHidden) {
+            const dialogs = await this.call.openDialogs();
+            logger.warn(`the Meet call controls are hidden (${dialogs.length ? `open dialog: ${dialogs.join(', ')}` : 'no dialog open'}); still in the call`);
+          } else logger.info('the Meet call controls are visible again');
+        }
 
         const n = await page.evaluate(() =>
           new Set([...document.querySelectorAll('[data-participant-id]')].map((e) => e.getAttribute('data-participant-id'))).size);
@@ -226,7 +239,8 @@ class MeetBot extends EventEmitter {
       await this.voice?.stop().catch(() => {});
       this.logger.info('leaving:', reason);
       if (this.page && !this.page.isClosed()) {
-        await this.page.getByRole('button', { name: /leave call/i }).first().click({ timeout: 3000 }).catch(() => {});
+        await this.controls?.reveal();
+        await this.page.getByRole('button', { name: LEAVE_CALL }).first().click({ timeout: 3000 }).catch(() => {});
       }
       await this.context?.close().catch(() => {});
       const encoded = this.encoder.started;

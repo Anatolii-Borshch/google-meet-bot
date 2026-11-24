@@ -4,7 +4,7 @@ const vm = require('vm');
 const { pageCapture } = require('../../../src/infrastructure/bot/playwright/page-capture');
 
 function browserSandbox() {
-  const world = { tiles: [], media: [], intervals: [], reports: [], logs: [], attached: [] };
+  const world = { tiles: [], media: [], intervals: [], reports: [], logs: [], attached: [], worklets: [], queued: 0 };
   const own = new Set();
   class FakeStream {
     constructor({ audio = [], video = [] }) {
@@ -61,6 +61,7 @@ function browserSandbox() {
       constructor(ctx) {
         super(ctx);
         this.port = {};
+        world.worklets.push(this);
       }
     },
     RTCPeerConnection: class {},
@@ -76,6 +77,8 @@ function browserSandbox() {
     },
     __meetAssistantOwnsTrack: (track) => own.has(track),
     __meetRecorderLog: (line) => world.logs.push(line),
+    __meetRecorderPush: () => {},
+    btoa: (text) => Buffer.from(text, 'binary').toString('base64'),
     __meetRecorderSpeakers: (speaking, present) => world.reports.push({ speaking: [...speaking], present: [...present] }),
   };
   context.window = context;
@@ -133,4 +136,92 @@ test('media elements playing the bot own voice are not captured', async () => {
   world.media = [{ tagName: 'AUDIO', paused: false, srcObject: new FakeStream({ audio: [ownAudio] }) }, { tagName: 'AUDIO', paused: false, srcObject: remote }];
   await started(world, context);
   assert.deepStrictEqual(world.attached, [remote]);
+});
+
+test('a presentation tile is not reported as a participant or speaker', async () => {
+  const { context, world } = browserSandbox();
+  const poll = await started(world, context);
+  world.tiles = [tile('p1', 'Alice'), tile('p9', 'Alice (Presentation)', { speaking: true })];
+  assert.deepStrictEqual(poll(), { speaking: [], present: ['Alice'] });
+  world.tiles = [tile('p1', 'Alice (Presentation)'), tile('p1', 'Alice', { speaking: true })];
+  assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+});
+
+test('reports whether a Meet peer connection is connected', () => {
+  const { context } = browserSandbox();
+  assert.strictEqual(context.__meetRecorderConnected(), false);
+  const pc = new context.RTCPeerConnection();
+  pc.connectionState = 'connected';
+  assert.strictEqual(context.__meetRecorderConnected(), true);
+  pc.connectionState = 'closed';
+  assert.strictEqual(context.__meetRecorderConnected(), false);
+});
+
+function botMedia(world, context) {
+  context.__meetAssistantMedia = { queued: () => world.queued };
+  world.tiles = [];
+  world.media = [{ tagName: 'AUDIO', paused: false, srcObject: new (context.MediaStream)({ audio: [track('audio')] }) }];
+}
+
+function sound(world, level, blocks = 3) {
+  for (let i = 0; i < blocks; i++) world.worklets[0].port.onmessage({ data: new Float32Array(4096).fill(level) });
+}
+
+test('the tile that lights up when the bot starts talking, with only echo or noise coming in, is the bot own tile', async () => {
+  const { context, world } = browserSandbox();
+  botMedia(world, context);
+  const poll = await started(world, context);
+  world.queued = 48000;
+  world.tiles = [tile('p1', 'Alice'), tile('p2', 'Menterview', { speaking: true })];
+  for (let i = 0; i < 3; i++) {
+    sound(world, 0.04);
+    assert.deepStrictEqual(poll(), { speaking: [], present: ['Alice', 'Menterview'] });
+  }
+  sound(world, 0.04);
+  assert.deepStrictEqual(poll(), { speaking: [], present: ['Alice'] });
+  assert.ok(world.logs.some((l) => /own tile detected \(own voice: "Menterview"\)/.test(l)));
+  world.queued = 0;
+  world.tiles = [tile('p1', 'Alice', { speaking: true }), tile('p2', 'Menterview', { speaking: true })];
+  sound(world, 0.3);
+  assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+});
+
+test('a person talking over the bot is reported at once and never taken for the bot', async () => {
+  const { context, world } = browserSandbox();
+  botMedia(world, context);
+  const poll = await started(world, context);
+  world.queued = 48000;
+  world.tiles = [tile('p1', 'Alice', { speaking: true })];
+  sound(world, 0.3);
+  assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+  for (let i = 0; i < 8; i++) {
+    sound(world, 0);
+    assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+  }
+  assert.ok(!world.logs.some((l) => /own voice/.test(l)));
+});
+
+test('without captured audio a silent speaking tile is still reported', async () => {
+  const { context, world } = browserSandbox();
+  context.__meetAssistantMedia = { queued: () => world.queued };
+  const poll = await started(world, context);
+  world.queued = 48000;
+  world.tiles = [tile('p1', 'Alice', { speaking: true })];
+  for (let i = 0; i < 6; i++) assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+});
+
+test('someone already speaking when the bot starts is never taken for the bot', async () => {
+  const { context, world } = browserSandbox();
+  botMedia(world, context);
+  const poll = await started(world, context);
+  world.tiles = [tile('p1', 'Alice', { speaking: true })];
+  sound(world, 0);
+  assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+  world.queued = 48000;
+  for (let i = 0; i < 8; i++) {
+    sound(world, 0.02);
+    assert.deepStrictEqual(poll(), { speaking: ['Alice'], present: ['Alice'] });
+  }
+  assert.ok(!world.logs.some((l) => /own tile detected/.test(l)));
+  assert.ok(world.logs.some((l) => /"Alice" speaks while the bot talks \(started before the bot/.test(l)));
 });

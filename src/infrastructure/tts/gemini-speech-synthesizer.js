@@ -4,6 +4,21 @@ const { describeError } = require('../llm/gemini-language-model');
 const { isWav, parseWav, evenBytes, durationSec } = require('../audio/pcm');
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRY_WAIT_SEC = 60;
+
+function retryAfterSec(message) {
+  const match = /retry in\s+(?:(\d+)h)?\s*(?:(\d+)m(?!s))?\s*(?:([\d.]+)s)?/i.exec(message || '');
+  if (!match || !(match[1] || match[2] || match[3])) return null;
+  return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+}
+
+function worthRetrying(error) {
+  if (!RETRYABLE.has(error.status)) return false;
+  if (error.status !== 429) return true;
+  if (/per day/i.test(error.message)) return false;
+  const wait = retryAfterSec(error.message);
+  return wait === null || wait <= MAX_RETRY_WAIT_SEC;
+}
 
 function findAudio(interaction) {
   if (interaction?.output_audio?.data) return interaction.output_audio;
@@ -44,7 +59,7 @@ class GeminiSpeechSynthesizer extends SpeechSynthesizer {
         return await this.ensureClient().interactions.create(params);
       } catch (err) {
         const error = describeError(err);
-        if (attempt >= this.retries || !RETRYABLE.has(error.status)) throw error;
+        if (attempt >= this.retries || !worthRetrying(error)) throw error;
         this.logger?.warn(`tts retry after ${error.message}`);
         await new Promise((r) => setTimeout(r, this.retryDelayMs));
       }
@@ -65,4 +80,4 @@ class GeminiSpeechSynthesizer extends SpeechSynthesizer {
   }
 }
 
-module.exports = { GeminiSpeechSynthesizer, findAudio };
+module.exports = { GeminiSpeechSynthesizer, findAudio, retryAfterSec };

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { GeminiSpeechSynthesizer, findAudio } = require('../../../src/infrastructure/tts/gemini-speech-synthesizer');
+const { GeminiSpeechSynthesizer, findAudio, retryAfterSec } = require('../../../src/infrastructure/tts/gemini-speech-synthesizer');
 const { wavFile } = require('../../../src/infrastructure/audio/pcm');
 const { FakeLogger, FakeSpeechSynthesizer } = require('../../support/fakes');
 const { tonePcm } = require('../../support/fixtures');
@@ -92,4 +92,23 @@ test('clear errors for missing key, model, text and audio', async () => {
   await assert.rejects(() => make([{ outputs: [] }]).tts.synthesize({ text: 'a' }), /no audio/);
   await assert.rejects(() => make([{ output_audio: { data: 'AA==' } }]).tts.synthesize({ text: 'a' }), /empty audio/);
   assert.strictEqual(findAudio(null), null);
+});
+
+test('a used-up daily quota fails at once, a short rate limit is retried', async () => {
+  const daily = make([httpError(429, '429 Rate limit exceeded (limit: 10 requests per day on Free Tier). Please retry in 10h16m31s')]);
+  await assert.rejects(() => daily.tts.synthesize({ text: 'a' }), /Gemini 429: .*per day/);
+  assert.strictEqual(daily.calls.length, 1);
+  const long = make([httpError(429, 'Resource exhausted. Please retry in 2m5s')]);
+  await assert.rejects(() => long.tts.synthesize({ text: 'a' }), /Gemini 429/);
+  assert.strictEqual(long.calls.length, 1);
+  const short = make([httpError(429, 'Resource exhausted. Please retry in 3.5s'), { output_audio: { data: tonePcm().toString('base64') } }]);
+  await short.tts.synthesize({ text: 'a' });
+  assert.strictEqual(short.calls.length, 2);
+});
+
+test('reads the retry delay from a Gemini error message', () => {
+  assert.strictEqual(retryAfterSec('Please retry in 10h16m31s or upgrade'), 10 * 3600 + 16 * 60 + 31);
+  assert.strictEqual(retryAfterSec('Please retry in 37.5s.'), 37.5);
+  assert.strictEqual(retryAfterSec('Please retry in 2m'), 120);
+  assert.strictEqual(retryAfterSec('try later'), null);
 });

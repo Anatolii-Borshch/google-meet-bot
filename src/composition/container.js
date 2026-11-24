@@ -82,7 +82,7 @@ const organizerVerifiers = {
 
 const runnerFactories = {
   local: ({ bot }, createTranscriber) =>
-    new LocalBotRunnerFactory({ createTranscriber, profileDir: bot.profileDir, authFile: bot.authFile, headless: bot.headless, audioLimiter: bot.audioLimiter }),
+    new LocalBotRunnerFactory({ createTranscriber, profileDir: bot.profileDir, authFile: bot.authFile, headless: bot.headless, audioLimiter: bot.audioLimiter, botName: bot.name }),
 };
 
 const speechSynthesizers = {

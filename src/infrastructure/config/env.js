@@ -24,6 +24,7 @@ function loadConfig(env = process.env) {
     },
     bot: {
       runner: env.BOT_RUNNER || 'local',
+      name: (env.BOT_NAME || '').trim() || null,
       headless: env.HEADLESS === '1',
       audioLimiter: env.BOT_AUDIO_LIMITER !== '0',
       profileDir: './chrome-profile',
