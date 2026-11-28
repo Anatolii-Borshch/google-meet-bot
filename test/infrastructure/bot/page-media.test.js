@@ -35,7 +35,7 @@ function browserSandbox() {
       this.name = name;
       this.options = options;
       this.posted = [];
-      this.port = { postMessage: (m) => this.posted.push(m), onmessage: null };
+      this.port = { postMessage: (m, transfer) => this.posted.push(transfer ? structuredClone(m, { transfer }) : m), onmessage: null };
       world.node = this;
     }
 

@@ -176,8 +176,9 @@ function pageMedia({ width = 1280, height = 720, fps = 5, sampleRate = 48000, la
     async push(b64) {
       await ensureAudio();
       const samples = decode(b64);
+      const count = samples.length;
       node.port.postMessage(samples, [samples.buffer]);
-      pushed += samples.length;
+      pushed += count;
       return queued();
     },
     async flush() {
